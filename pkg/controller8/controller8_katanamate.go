@@ -1,0 +1,548 @@
+package controller8
+
+import (
+	"bufio"
+	"database/sql"
+	"deifzar/katanam8/pkg/db8"
+	"deifzar/katanam8/pkg/log8"
+	"deifzar/katanam8/pkg/model8"
+	"deifzar/katanam8/pkg/orchestrator8"
+	"deifzar/katanam8/pkg/utils"
+	"fmt"
+	"math"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/bwmarrin/discordgo"
+
+	"github.com/gin-gonic/gin"
+	"github.com/projectdiscovery/katana/pkg/engine/hybrid"
+	"github.com/projectdiscovery/katana/pkg/output"
+	"github.com/projectdiscovery/katana/pkg/types"
+	timeutil "github.com/projectdiscovery/utils/time"
+	"github.com/spf13/viper"
+
+	"github.com/gofrs/uuid/v5"
+)
+
+type Controller8Katanamate struct {
+	Db           *sql.DB
+	Config       *viper.Viper
+	OutputResult map[string]*model8.Sitemap8
+}
+
+func NewController8Katanamate(db *sql.DB, cnfg *viper.Viper) Controller8KatanamateInterface {
+	// o := make(map[string]*model8.Sitemap8)
+	return &Controller8Katanamate{Db: db, Config: cnfg /*, OutputResult: o*/}
+}
+
+func (m *Controller8Katanamate) InitCrawlerOptions(e8 []model8.Endpoint8) (*types.CrawlerOptions, error) {
+	var err error
+
+	// Initialise out
+	o := make(map[string]*model8.Sitemap8, len(e8))
+	m.OutputResult = o
+	// m.OutputResult = make(map[string]*model8.Sitemap8, len(e8))
+	for _, e := range e8 {
+		m.OutputResult[e.Endpoint] = &model8.Sitemap8{}
+	}
+
+	currenttime := time.Now()
+	suffix := fmt.Sprintf("%d-%d-%d-%d-%d", currenttime.Year(), currenttime.Month(), currenttime.Day(), currenttime.Hour(), currenttime.Minute())
+	pathOutput := "./tmp/result-" + suffix + ".json"
+	pathError := "./tmp/error-" + suffix + ".json"
+
+	optionsKatana := &types.Options{
+		// hardcoded file path
+		OutputFile: pathOutput,
+		//
+		// hardcoded file path
+		ErrorLogFile: pathError,
+		//
+		//
+		URLs:                      m.Config.GetStringSlice("KATANAM8.URLs"),
+		Resume:                    m.Config.GetString("KATANAM8.Resume"),
+		Scope:                     m.Config.GetStringSlice("KATANAM8.Scope"),
+		OutOfScope:                m.Config.GetStringSlice("KATANAM8.OutOfScope"),
+		NoScope:                   m.Config.GetBool("KATANAM8.NoScope"),
+		DisplayOutScope:           m.Config.GetBool("KATANAM8.DisplayOutScope"),
+		ExtensionsMatch:           m.Config.GetStringSlice("KATANAM8.ExtensionsMatch"),
+		ExtensionFilter:           m.Config.GetStringSlice("KATANAM8.ExtensionFilter"),
+		OutputMatchCondition:      m.Config.GetString("KATANAM8.OutputMatchCondition"),
+		OutputFilterCondition:     m.Config.GetString("KATANAM8.OutputFilterCondition"),
+		MaxDepth:                  m.Config.GetInt("KATANAM8.MaxDepth"),
+		BodyReadSize:              math.MaxInt,
+		Timeout:                   m.Config.GetInt("KATANAM8.Timeout"),
+		CrawlDuration:             0,
+		Delay:                     m.Config.GetInt("KATANAM8.Delay"),
+		RateLimit:                 m.Config.GetInt("KATANAM8.RateLimit"),
+		Retries:                   m.Config.GetInt("KATANAM8.Retries"),
+		RateLimitMinute:           m.Config.GetInt("KATANAM8.RateLimitMinute"),
+		Concurrency:               m.Config.GetInt("KATANAM8.Concurrency"),
+		Parallelism:               m.Config.GetInt("KATANAM8.Parallelism"),
+		FormConfig:                m.Config.GetString("KATANAM8.FormConfig"),
+		Proxy:                     m.Config.GetString("KATANAM8.Proxy"),
+		Strategy:                  m.Config.GetString("KATANAM8.Strategy"),
+		FieldScope:                m.Config.GetString("KATANAM8.FieldScope"),
+		KnownFiles:                m.Config.GetString("KATANAM8.KnownFiles"),
+		Fields:                    m.Config.GetString("KATANAM8.Fields"),
+		StoreFields:               m.Config.GetString("KATANAM8.StoreFields"),
+		FieldConfig:               m.Config.GetString("KATANAM8.FieldConfig"),
+		NoColors:                  m.Config.GetBool("KATANAM8.NoColors"),
+		JSON:                      m.Config.GetBool("KATANAM8.JSON"),
+		Silent:                    m.Config.GetBool("KATANAM8.Silent"),
+		Verbose:                   m.Config.GetBool("KATANAM8.Verbose"),
+		Version:                   m.Config.GetBool("KATANAM8.Version"),
+		ScrapeJSResponses:         m.Config.GetBool("KATANAM8.ScrapeJSResponses"),
+		ScrapeJSLuiceResponses:    m.Config.GetBool("KATANAM8.ScrapeJSLuiceResponses"),
+		CustomHeaders:             m.Config.GetStringSlice("KATANAM8.CustomHeaders"),
+		Headless:                  m.Config.GetBool("KATANAM8.Headless"),
+		AutomaticFormFill:         m.Config.GetBool("KATANAM8.AutomaticFormFill"),
+		FormExtraction:            m.Config.GetBool("KATANAM8.FormExtraction"),
+		UseInstalledChrome:        m.Config.GetBool("KATANAM8.UseInstalledChrome"),
+		ShowBrowser:               m.Config.GetBool("KATANAM8.ShowBrowser"),
+		HeadlessOptionalArguments: m.Config.GetStringSlice("KATANAM8.HeadlessOptionalArguments"),
+		HeadlessNoSandbox:         m.Config.GetBool("KATANAM8.HeadlessNoSandbox"),
+		SystemChromePath:          m.Config.GetString("KATANAM8.SystemChromePath"),
+		ChromeWSUrl:               m.Config.GetString("KATANAM8.ChromeWSUrl"),
+		StoreResponse:             m.Config.GetBool("KATANAM8.StoreResponse"),
+		StoreResponseDir:          m.Config.GetString("KATANAM8.StoreResponseDir"),
+		OmitRaw:                   m.Config.GetBool("KATANAM8.OmitRaw"),
+		OmitBody:                  m.Config.GetBool("KATANAM8.OmitBody"),
+		ChromeDataDir:             m.Config.GetString("KATANAM8.ChromeDataDir"),
+		HeadlessNoIncognito:       m.Config.GetBool("KATANAM8.HeadlessNoIncognito"),
+		XhrExtraction:             m.Config.GetBool("KATANAM8.XhrExtraction"),
+		HealthCheck:               m.Config.GetBool("KATANAM8.HealthCheck"),
+		Resolvers:                 m.Config.GetStringSlice("KATANAM8.Resolvers"),
+		OutputMatchRegex:          m.Config.GetStringSlice("KATANAM8.OutputMatchRegex"),
+		OutputFilterRegex:         m.Config.GetStringSlice("KATANAM8.OutputFilterRegex"),
+		// FilterRegex:               []*regexp.Regexp{m.Config.Get("KATANAM8.FilterRegex")},
+		// MatchRegex:                []*regexp.Regexp{m.Config.Get("KATANAM8.MatchRegex")},
+		DisableUpdateCheck: m.Config.GetBool("KATANAM8.DisableUpdateCheck"),
+		IgnoreQueryParams:  m.Config.GetBool("KATANAM8.IgnoreQueryParams"),
+		Debug:              m.Config.GetBool("KATANAM8.Debug"),
+		TlsImpersonate:     m.Config.GetBool("KATANAM8.TlsImpersonate"),
+		DisableRedirects:   m.Config.GetBool("KATANAM8.DisableRedirects"),
+	}
+	if m.Config.GetString("KATANAM8.CrawlDuration") != "" {
+		optionsKatana.CrawlDuration, err = timeutil.ParseDuration(m.Config.GetString("KATANAM8.CrawlDuration"))
+		if err != nil {
+			log8.BaseLogger.Debug().Msg(err.Error())
+			return nil, err
+		}
+	}
+
+	optionsKatana.OnResult = func(result output.Result) {
+		u, err := url.Parse(result.Request.URL)
+		if err != nil {
+			log8.BaseLogger.Debug().Msg(err.Error())
+			log8.BaseLogger.Error().Msg("Error parsing the URL from Katana result.")
+			return
+		}
+		indexSitemap := u.Scheme + "://" + u.Host
+		var rawRequestExist bool
+		if rawRequestExist = result.Request.Raw != ""; rawRequestExist {
+			b := bufio.NewReader(strings.NewReader(result.Request.Raw))
+			req, err := http.ReadRequest(b)
+			if err != nil {
+				log8.BaseLogger.Debug().Msg(err.Error())
+				log8.BaseLogger.Warn().Msg("Katana result: Something wrong happened with the HTTP Raw Request.")
+				rawRequestExist = false
+			} else {
+				err = req.ParseForm()
+				if err != nil {
+					log8.BaseLogger.Debug().Msg(err.Error())
+					log8.BaseLogger.Warn().Msg("Katana result: Something wrong happened when parsing the HTTP Form")
+					rawRequestExist = false
+				} else {
+					paramnames := make([]string, 0, len(req.Form))
+					for k := range req.Form {
+						paramnames = append(paramnames, k)
+					}
+					r8 := model8.Resource8{
+						Endpoint:   result.Request.URL,
+						Method:     result.Request.Method,
+						Parameters: paramnames,
+						RawRequest: result.Request.Raw,
+					}
+					r8.SetHash()
+					m.OutputResult[indexSitemap].AddResource8(r8)
+					// s := m.OutputResult[indexSitemap]
+					// s.Sitemap = s.AddResource8(r8)
+					// m.OutputResult[indexSitemap] = s
+				}
+			}
+		}
+		if !rawRequestExist {
+			params := u.Query()
+			paramnames := make([]string, 0, len(params))
+			for k := range params {
+				paramnames = append(paramnames, k)
+			}
+			r8 := model8.Resource8{
+				Endpoint:   result.Request.URL,
+				Method:     result.Request.Method,
+				Parameters: paramnames,
+				RawRequest: "",
+			}
+			r8.SetHash()
+			m.OutputResult[indexSitemap].AddResource8(r8)
+			// s := m.OutputResult[indexSitemap]
+			// s.Sitemap = s.AddResource8(r8)
+			// m.OutputResult[indexSitemap] = s
+		}
+	}
+
+	crawlerOptions, err := types.NewCrawlerOptions(optionsKatana)
+	return crawlerOptions, err
+}
+
+func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
+	// Check that RabbitMQ relevant Queue is available.
+	// If relevant queue does not exist, inform the user that there is one Naabum8 running at this moment and advise the user to wait for the latest results.
+	orchestrator8, err := orchestrator8.NewOrchestrator8()
+	if err != nil {
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Fatal().Msg("Error connecting to the RabbitMQ server.")
+	}
+	amqp8 := orchestrator8.GetAmqp()
+	queue_consumer := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Queue")
+	qargs_consumer := m.Config.GetStringMap("ORCHESTRATORM8.katanam8.Queue-arguments")
+	exchange := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")[0]
+	if amqp8.ExistQueue(queue_consumer[1], qargs_consumer) {
+		DB := m.Db
+		endpoint8 := db8.NewDb8Endpoint8(DB)
+		e8, err := endpoint8.GetAllHTTPEndpoints()
+		if err != nil {
+			// move on and call num8 scan
+			orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed. Something wrong happened when fetching the endpoints."})
+			log8.BaseLogger.Debug().Msg(err.Error())
+			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed. Something wrong happened when fetching the endpoints.")
+			return
+		}
+		if len(e8) < 1 {
+			// move on and call num8 scan
+			orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+			c.JSON(http.StatusOK, gin.H{"msg": "Katanam8 Scans API call success. Check notifications for scan updates."})
+			log8.BaseLogger.Info().Msg("Katanam8 Scans API call success.")
+			return
+		}
+		crawlerOptions, err := m.InitCrawlerOptions(e8)
+		if err != nil {
+			// move on and call num8 scan
+			orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed - Init crawler."})
+			log8.BaseLogger.Debug().Msg(err.Error())
+			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed - Init crawler")
+			return
+		}
+		// // cancel consumer
+		// err = orchestrator8.DeactivateConsumerByService("katanam8")
+		// if err != nil {
+		// 	// move on and call naabum8 scan
+		// 	orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(queue_publisher[0], "cptm8.num8.get.scan")
+		// 	log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Full scans failed - Error cancelling the RabbitMQ consumer for `katanam8` before launching scan.")
+		// 	c.JSON(http.StatusInternalServerError, gin.H{"status": "error", "msg": "Katanam8 Full scans failed. Error cancelling the RabbitMQ consumer."})
+		// 	return
+		// }
+		// bring the queue back with no consumers
+		err = orchestrator8.ActivateQueueByService("katanam8")
+		if err != nil {
+			// move on and call num8 scan
+			orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+			log8.BaseLogger.Fatal().Msg("HTTP 500 Response - Katanam8 scans failed - Error bringing up the RabbitMQ queues for the Katanam8 service.")
+			c.JSON(http.StatusInternalServerError, gin.H{"status": "error", "msg": "Katanam8 Scans failed. Error bringing up the RabbitMQ queues for the Katanam8 service."})
+			return
+		}
+		c.JSON(http.StatusOK, gin.H{"msg": "Katanam8 Scans API call success. Check notifications for scan updates."})
+		log8.BaseLogger.Info().Msg("Katanam8 Scans API call success.")
+		// run scan
+		go m.RunKatanamate(true, orchestrator8, e8, crawlerOptions)
+	} else {
+		// move on and call num8 scan
+		orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+		c.JSON(http.StatusForbidden, gin.H{"status": "forbidden", "msg": "Katanam8 Scans failed - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues."})
+		log8.BaseLogger.Info().Msg("Katanam8 Scan API call forbidden")
+		return
+	}
+}
+
+func (m *Controller8Katanamate) KatanamateDomain(c *gin.Context) {
+	DB := m.Db
+	var uri model8.Domain8Uri
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "msg": "Katanam8 Scan Domain failed - Check the URL parameters."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 400 Response -  Katanam8 Scan Domain failed - Check URL parameters")
+		return
+	}
+	endpoint8 := db8.NewDb8Endpoint8(DB)
+	id, err := uuid.FromString(uri.ID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "msg": "Katanam8 Scan Domain failed - Check the UUID URL parameters."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 400 Response -  Katana Scan Domain failed - Check UUID URL parameters")
+		return
+	}
+	e8, err := endpoint8.GetAllHTTPByDomainID(id)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan Domain failed - Something wrong fetching the endpoints by domain in scope."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katana Scan Domain failed - Something wrong fetching the endpoints by domain in scope")
+		return
+	}
+	crawlerOptions, err := m.InitCrawlerOptions(e8)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan Domain failed - Init crawler"})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan Domain failed - Init crawler")
+		return
+	}
+	go m.RunKatanamate(false, nil, e8, crawlerOptions)
+	c.JSON(http.StatusOK, gin.H{"msg": "OK! Katanam8 Scan Domain are about to commence. Check Discord for the scans updates."})
+	log8.BaseLogger.Info().Msg("Katana Scan Domain running.")
+}
+
+func (m *Controller8Katanamate) KatanamateHostname(c *gin.Context) {
+	DB := m.Db
+	var uri model8.Hostname8Uri
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "msg": "Katanam8 Scan Hostname failed - Check the URL parameters."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 400 Response -  Katanam8 Scan Hostname failed - Check URL parameters")
+		return
+	}
+	endpoint8 := db8.NewDb8Endpoint8(DB)
+	id, err := uuid.FromString(uri.ID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "msg": "Katanam8 Scan Hostname failed - Check the UUID URL parameters."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 400 Response -  Katanam8 Scan Hostname failed - Check UUID URL parameters")
+		return
+	}
+	e8, err := endpoint8.GetAllHTTPByHostnameID(id)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan hostname failed - Something wrong fetching the Endpoints"})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan hostname failed - Something wrong fetching the Endpoints")
+		return
+	}
+	crawlerOptions, err := m.InitCrawlerOptions(e8)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan hostname failed - Init crawler"})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan hostname failed - Init crawler")
+		return
+	}
+	go m.RunKatanamate(false, nil, e8, crawlerOptions)
+	c.JSON(http.StatusOK, gin.H{"msg": "OK! Katanam8 Scan Hostname are about to commence. Check Discord for the scans updates."})
+	log8.BaseLogger.Info().Msg("Katana Scan Hostname running.")
+}
+
+func (m *Controller8Katanamate) KatanamateEndpoint(c *gin.Context) {
+	DB := m.Db
+	var uri model8.Endpoint8Uri
+	if err := c.ShouldBindUri(&uri); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "msg": "Katanam8 Scan Endpoint failed - Check the URL parameters."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 400 Response -  Katanam8 Scan Endpoint failed - Check URL parameters")
+		return
+	}
+	endpoint8 := db8.NewDb8Endpoint8(DB)
+	id, err := uuid.FromString(uri.ID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"status": "error", "msg": "Katanam8 Scan Endpoint failed - Check the UUID URL parameters."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 400 Response -  Katanam8 Scan Endpoint failed - Check UUID URL parameters.")
+		return
+	}
+	e8, err := endpoint8.GetOneEndpointByID(id)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan Endpoint failed - Something wrong fetching the endpoint."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan Endpoint failed - Something wrong fetching the endpoint.")
+		return
+	}
+	m.OutputResult = make(map[string]*model8.Sitemap8, 1)
+	crawlerOptions, err := m.InitCrawlerOptions([]model8.Endpoint8{e8})
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan Endpoint failed - Init crawler."})
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan Endpoint failed - Init crawler.")
+		return
+	}
+	go m.RunKatanamate(false, nil, []model8.Endpoint8{e8}, crawlerOptions)
+	c.JSON(http.StatusOK, gin.H{"msg": "OK! The crawling scans are about to commence. Check Discord for the scans updates."})
+	log8.BaseLogger.Info().Msg("Katanam8 Scan Endpoint running.")
+}
+
+func (m *Controller8Katanamate) RunKatanamate(fullScan bool, orch8 orchestrator8.Orchestrator8Interface, e8 []model8.Endpoint8, cwo *types.CrawlerOptions) {
+
+	defer cwo.Close()
+	controllerBurpmate := NewController8Burpmate(m.Config.GetString("KATANAM8.BurpAPILocation"), m.Config.GetString("KATANAM8.BurpProxyLocation"))
+	katanaM8Discord := model8.NewModel8Discord8(
+		m.Config.GetString("Discord.webhookURL"),
+		m.Config.GetString("Discord.webhookID"),
+		m.Config.GetString("Discord.webhookName"),
+		m.Config.GetString("Discord.webhookToken"),
+		m.Config.GetString("Discord.botToken"))
+	err := katanaM8Discord.InitialiseChannelID()
+	if err != nil {
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("Error - Something has happened with the discord Webhook Bot")
+		return
+	}
+
+	discordBot, err := discordgo.New("Bot " + katanaM8Discord.GetBotToken())
+	if err != nil {
+		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("Error - Something has happened with the discord Bot")
+		return
+	}
+
+	crawler, err := hybrid.New(cwo)
+	if err != nil {
+		discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":exclamation: Crawler could not start. :thinking: ")
+		discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), err.Error())
+		log8.BaseLogger.Debug().Msg(err.Error())
+		return
+	}
+
+	discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":desktop: Crawl scans are about to kick off :ninja:")
+
+	var wg sync.WaitGroup
+	every3 := 0
+	nURLs := len(e8)
+	var continueGoRoutineGroup bool
+	if nURLs <= 3 {
+		wg.Add(nURLs)
+		continueGoRoutineGroup = false
+	} else {
+		wg.Add(3)
+		continueGoRoutineGroup = true
+	}
+	for k := range e8 {
+		every3++
+		go func(u int) {
+			defer wg.Done()
+			discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":woman_running: :dash: :woman_cartwheeling: Launching a crawl scan for "+e8[u].Endpoint+" :face_with_monocle: :")
+			err = crawler.Crawl(e8[u].Endpoint)
+			if err != nil {
+				log8.BaseLogger.Debug().Msg(err.Error())
+				// Here the deadline error with trigger
+				discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":exclamation: Crawl scan finished for `"+e8[u].Endpoint+"` with some errors. :thinking: ")
+				discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), err.Error())
+			} else {
+				sitemapBurp, err := controllerBurpmate.GetSitemapByURLPrefix(e8[u].Endpoint)
+				if err != nil {
+					log8.BaseLogger.Debug().Msg(err.Error())
+					discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":exclamation: Error comparing with the latest Burp sitemap for `"+e8[u].Endpoint+" `:thinking:")
+					discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), err.Error())
+				} else {
+					// Merging Katana sitemap with Burp sitemap and return an unique Katana results8 slice.
+					katanaSitemap := m.OutputResult[e8[u].Endpoint].Sitemap
+					burpSitemap := sitemapBurp.Sitemap
+					res8 := utils.Difference(katanaSitemap, burpSitemap)
+					//Update final slice into OutputResult
+					m.OutputResult[e8[u].Endpoint].Sitemap = res8
+					// Request Burp HTTP Proxy
+					if len(m.OutputResult[e8[u].Endpoint].Sitemap) > 0 {
+						discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":hugging: I found new endpoints for "+e8[u].Endpoint+". Let's update our sitemap records. :woman_technologist:")
+						controllerBurpmate.SendSitemap(m.OutputResult[e8[u].Endpoint])
+					} else {
+						discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":exclamation: I did not find new endpoints for "+e8[u].Endpoint+" :face_with_monocle: :")
+					}
+					discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), " :white_check_mark:  Crawl scan has finished for "+e8[u].Endpoint+" :grin: :woman_technologist:")
+				}
+
+			}
+		}(k)
+		if continueGoRoutineGroup {
+			if every3%3 == 0 {
+				wg.Wait()
+				if (every3 + 1) > (nURLs - 3) {
+					wg.Add(nURLs - every3)
+					continueGoRoutineGroup = false
+				} else {
+					wg.Add(3)
+				}
+			}
+		}
+	}
+	if !continueGoRoutineGroup {
+		wg.Wait()
+	}
+	discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":checkered_flag: Crawl scans have finished :muscle: :grin: :sweat_drops: ")
+	if fullScan {
+		// call num8 scan
+		exchange := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")[0]
+		orch8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+	}
+}
+
+// func (m *Controller8Katanamate) RabbitMQBringConsumerBackAndPublishMessage() error {
+// 	// RabbitMQ queue and consumer for asmm8 should be back to be available.
+// 	orchestrator8, err := orchestrator8.NewOrchestrator8()
+// 	amqp8 := orchestrator8.GetAmqp()
+// 	defer amqp8.CloseChannel()
+// 	defer amqp8.CloseConnection()
+// 	if err != nil {
+// 		log8.BaseLogger.Debug().Msg(err.Error())
+// 		log8.BaseLogger.Fatal().Msg("Error connecting to the RabbitMQ server.")
+// 		return err
+// 	}
+// 	orchestrator8.CreateHandleCPTM8()
+// 	orchestrator8.ActivateConsumerByService("katanam8")
+
+// 	// Publish message
+// 	queue := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")
+// 	log8.BaseLogger.Info().Msg("RabbitMQ publishing message to queue for NuM8 service.")
+// 	err = amqp8.Publish(queue[0], "cptm8.num8.get.scan", "")
+// 	if err != nil {
+// 		log8.BaseLogger.Debug().Msg(err.Error())
+// 		log8.BaseLogger.Error().Msgf("rabbitMQ publishing message to queue for NuM8 service failed")
+// 		return err
+// 	}
+// 	log8.BaseLogger.Info().Msg("RabbitMQ publishing message to NuM8 queue service success.")
+// 	return nil
+// }
+
+// func (m *Controller8Katanamate) RabbitMQBringConsumerBack() error {
+
+// 	// RabbitMQ queue and consumer for Naabum8 should be back to be available.
+// 	orchestrator8, err := orchestrator8.NewOrchestrator8()
+// 	if err != nil {
+// 		log8.BaseLogger.Debug().Msg(err.Error())
+// 		log8.BaseLogger.Fatal().Msg("Error connecting to the RabbitMQ server.")
+// 		return err
+// 	}
+// 	orchestrator8.CreateHandleCPTM8()
+// 	orchestrator8.ActivateConsumerByService("katanam8")
+// 	return nil
+// }
+
+// func (m *Controller8Katanamate) RabbitMQPublishMessage() error {
+// 	orchestrator8, err := orchestrator8.NewOrchestrator8()
+// 	if err != nil {
+// 		log8.BaseLogger.Debug().Msg(err.Error())
+// 		log8.BaseLogger.Fatal().Msg("Error connecting to the RabbitMQ server.")
+// 		return err
+// 	}
+// 	amqp8 := orchestrator8.GetAmqp()
+// 	defer amqp8.CloseChannel()
+// 	defer amqp8.CloseConnection()
+// 	queue := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")
+// 	log8.BaseLogger.Info().Msg("RabbitMQ publishing message to queue for NuM8 service.")
+// 	err = amqp8.Publish(queue[0], "cptm8.num8.get.scan", "")
+// 	if err != nil {
+// 		log8.BaseLogger.Debug().Msg(err.Error())
+// 		log8.BaseLogger.Error().Msgf("rabbitMQ publishing message to queue for NuM8 service failed")
+// 		return err
+// 	}
+// 	log8.BaseLogger.Info().Msg("RabbitMQ publishing message to NuM8 queue service success.")
+// 	return nil
+// }

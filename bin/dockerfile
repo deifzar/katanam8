@@ -1,0 +1,5 @@
+FROM alpine:3.20.3
+RUN apk add --no-cache bind-tools ca-certificates chromium
+COPY katanam8 /usr/local/bin/
+WORKDIR /app
+CMD ["katanam8","launch"]

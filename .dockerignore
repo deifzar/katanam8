@@ -1,0 +1,12 @@
+bin
+*/log/*.log
+*/log/*.log.gz
+katanam8
+*/tmp/*
+*.log
+*.cfg
+*.yml
+*.yaml
+help.txt
+dockerfile
+.dockerignore
