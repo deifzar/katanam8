@@ -54,7 +54,7 @@ func (a *Api8) Init() error {
 		log8.BaseLogger.Error().Msg("Error bringing up the RabbitMQ queues for the `katanam8` service.")
 		return err
 	}
-	orchestrator8.CreateHandleAPICall()
+	orchestrator8.CreateHandleAPICallByService("katanam8")
 	orchestrator8.ActivateConsumerByService("katanam8")
 
 	a.Cnfg = v
