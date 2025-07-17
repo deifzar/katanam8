@@ -218,7 +218,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		e8, err := endpoint8.GetAllHTTPEndpoints()
 		if err != nil {
 			// move on and call num8 scan
-			orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
 			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed. Something wrong happened when fetching the endpoints."})
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed. Something wrong happened when fetching the endpoints.")
@@ -226,7 +226,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		}
 		if len(e8) < 1 {
 			// move on and call num8 scan
-			orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
 			c.JSON(http.StatusOK, gin.H{"msg": "Katanam8 Scans API call success. Check notifications for scan updates."})
 			log8.BaseLogger.Info().Msg("Katanam8 Scans API call success.")
 			return
@@ -234,26 +234,16 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		crawlerOptions, err := m.InitCrawlerOptions(e8)
 		if err != nil {
 			// move on and call num8 scan
-			orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
 			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed - Init crawler."})
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed - Init crawler")
 			return
 		}
-		// // cancel consumer
-		// err = orchestrator8.DeactivateConsumerByService("katanam8")
-		// if err != nil {
-		// 	// move on and call naabum8 scan
-		// 	orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(queue_publisher[0], "cptm8.num8.get.scan")
-		// 	log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Full scans failed - Error cancelling the RabbitMQ consumer for `katanam8` before launching scan.")
-		// 	c.JSON(http.StatusInternalServerError, gin.H{"status": "error", "msg": "Katanam8 Full scans failed. Error cancelling the RabbitMQ consumer."})
-		// 	return
-		// }
-		// bring the queue back with no consumers
 		err = orchestrator8.ActivateQueueByService("katanam8")
 		if err != nil {
 			// move on and call num8 scan
-			orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
 			log8.BaseLogger.Fatal().Msg("HTTP 500 Response - Katanam8 scans failed - Error bringing up the RabbitMQ queues for the Katanam8 service.")
 			c.JSON(http.StatusInternalServerError, gin.H{"status": "error", "msg": "Katanam8 Scans failed. Error bringing up the RabbitMQ queues for the Katanam8 service."})
 			return
@@ -264,7 +254,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		go m.RunKatanamate(true, orchestrator8, e8, crawlerOptions)
 	} else {
 		// move on and call num8 scan
-		orchestrator8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+		orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
 		c.JSON(http.StatusForbidden, gin.H{"status": "forbidden", "msg": "Katanam8 Scans failed - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues."})
 		log8.BaseLogger.Info().Msg("Katanam8 Scan API call forbidden")
 		return
@@ -480,69 +470,6 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, orch8 orchestrator8
 	if fullScan {
 		// call num8 scan
 		exchange := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")[0]
-		orch8.PublishMessageToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan")
+		orch8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
 	}
 }
-
-// func (m *Controller8Katanamate) RabbitMQBringConsumerBackAndPublishMessage() error {
-// 	// RabbitMQ queue and consumer for asmm8 should be back to be available.
-// 	orchestrator8, err := orchestrator8.NewOrchestrator8()
-// 	amqp8 := orchestrator8.GetAmqp()
-// 	defer amqp8.CloseChannel()
-// 	defer amqp8.CloseConnection()
-// 	if err != nil {
-// 		log8.BaseLogger.Debug().Msg(err.Error())
-// 		log8.BaseLogger.Fatal().Msg("Error connecting to the RabbitMQ server.")
-// 		return err
-// 	}
-// 	orchestrator8.CreateHandleCPTM8()
-// 	orchestrator8.ActivateConsumerByService("katanam8")
-
-// 	// Publish message
-// 	queue := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")
-// 	log8.BaseLogger.Info().Msg("RabbitMQ publishing message to queue for NuM8 service.")
-// 	err = amqp8.Publish(queue[0], "cptm8.num8.get.scan", "")
-// 	if err != nil {
-// 		log8.BaseLogger.Debug().Msg(err.Error())
-// 		log8.BaseLogger.Error().Msgf("rabbitMQ publishing message to queue for NuM8 service failed")
-// 		return err
-// 	}
-// 	log8.BaseLogger.Info().Msg("RabbitMQ publishing message to NuM8 queue service success.")
-// 	return nil
-// }
-
-// func (m *Controller8Katanamate) RabbitMQBringConsumerBack() error {
-
-// 	// RabbitMQ queue and consumer for Naabum8 should be back to be available.
-// 	orchestrator8, err := orchestrator8.NewOrchestrator8()
-// 	if err != nil {
-// 		log8.BaseLogger.Debug().Msg(err.Error())
-// 		log8.BaseLogger.Fatal().Msg("Error connecting to the RabbitMQ server.")
-// 		return err
-// 	}
-// 	orchestrator8.CreateHandleCPTM8()
-// 	orchestrator8.ActivateConsumerByService("katanam8")
-// 	return nil
-// }
-
-// func (m *Controller8Katanamate) RabbitMQPublishMessage() error {
-// 	orchestrator8, err := orchestrator8.NewOrchestrator8()
-// 	if err != nil {
-// 		log8.BaseLogger.Debug().Msg(err.Error())
-// 		log8.BaseLogger.Fatal().Msg("Error connecting to the RabbitMQ server.")
-// 		return err
-// 	}
-// 	amqp8 := orchestrator8.GetAmqp()
-// 	defer amqp8.CloseChannel()
-// 	defer amqp8.CloseConnection()
-// 	queue := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")
-// 	log8.BaseLogger.Info().Msg("RabbitMQ publishing message to queue for NuM8 service.")
-// 	err = amqp8.Publish(queue[0], "cptm8.num8.get.scan", "")
-// 	if err != nil {
-// 		log8.BaseLogger.Debug().Msg(err.Error())
-// 		log8.BaseLogger.Error().Msgf("rabbitMQ publishing message to queue for NuM8 service failed")
-// 		return err
-// 	}
-// 	log8.BaseLogger.Info().Msg("RabbitMQ publishing message to NuM8 queue service success.")
-// 	return nil
-// }
