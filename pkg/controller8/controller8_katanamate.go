@@ -6,6 +6,7 @@ import (
 	"deifzar/katanam8/pkg/db8"
 	"deifzar/katanam8/pkg/log8"
 	"deifzar/katanam8/pkg/model8"
+	"deifzar/katanam8/pkg/notification8"
 	"deifzar/katanam8/pkg/orchestrator8"
 	"deifzar/katanam8/pkg/utils"
 	"fmt"
@@ -218,33 +219,36 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		e8, err := endpoint8.GetAllHTTPEndpoints()
 		if err != nil {
 			// move on and call num8 scan
-			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
-			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed. Something wrong happened when fetching the endpoints."})
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed. Something wrong happened when fetching the endpoints.")
+			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+			notification8.Helper.PublishSysErrorNotification("KatanamateScan -  Something wrong happened when fetching the endpoints", "urgent", "katanam8")
+			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed. Something wrong happened when fetching the endpoints."})
 			return
 		}
 		if len(e8) < 1 {
 			// move on and call num8 scan
+			log8.BaseLogger.Info().Msg("Katanam8 Scans API call success.")
 			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
 			c.JSON(http.StatusOK, gin.H{"msg": "Katanam8 Scans API call success. Check notifications for scan updates."})
-			log8.BaseLogger.Info().Msg("Katanam8 Scans API call success.")
 			return
 		}
 		crawlerOptions, err := m.InitCrawlerOptions(e8)
 		if err != nil {
 			// move on and call num8 scan
-			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
-			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed - Init crawler."})
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed - Init crawler")
+			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+			notification8.Helper.PublishSysErrorNotification("KatanamateScan - Something wrong with: Init crawler", "urgent", "katanam8")
+			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed - Init crawler."})
 			return
 		}
 		err = orchestrator8.ActivateQueueByService("katanam8")
 		if err != nil {
 			// move on and call num8 scan
-			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
 			log8.BaseLogger.Fatal().Msg("HTTP 500 Response - Katanam8 scans failed - Error bringing up the RabbitMQ queues for the Katanam8 service.")
+			orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+			notification8.Helper.PublishSysErrorNotification("KatanamateScan - Error bringing up the RabbitMQ queues", "urgent", "katanam8")
 			c.JSON(http.StatusInternalServerError, gin.H{"status": "error", "msg": "Katanam8 Scans failed. Error bringing up the RabbitMQ queues for the Katanam8 service."})
 			return
 		}
@@ -254,9 +258,10 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		go m.RunKatanamate(true, orchestrator8, e8, crawlerOptions)
 	} else {
 		// move on and call num8 scan
-		orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
-		c.JSON(http.StatusForbidden, gin.H{"status": "forbidden", "msg": "Katanam8 Scans failed - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues."})
 		log8.BaseLogger.Info().Msg("Katanam8 Scan API call forbidden")
+		orchestrator8.PublishToExchangeAndCloseChannelConnection(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+		notification8.Helper.PublishSysErrorNotification("KatanamateScan - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues", "urgent", "katanam8")
+		c.JSON(http.StatusForbidden, gin.H{"status": "forbidden", "msg": "Katanam8 Scans failed - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues."})
 		return
 	}
 }
