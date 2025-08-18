@@ -16,8 +16,8 @@ RUN go mod download
 # Copy source code (use .dockerignore to exclude sensitive files)
 COPY . .
 # Build with security flags
-RUN CGO_ENABLED=1 GOOS=linux go build \
-    -ldflags='-w -s' \
+RUN CGO_ENABLED=0 GOOS=linux go build \
+    -ldflags='-w -s -extldflags "-static"' \
     -a -installsuffix cgo \
     -o katanam8 .
 
