@@ -1,9 +1,7 @@
 # Build
-# FROM golang:1.24.0-alpine AS build-env
 FROM golang:1.23-alpine3.20 AS builder
-# RUN apk add --no-cache git gcc musl-dev
 RUN apk update && \ 
-    apk add --no-cache git ca-certificates tzdata \
+    apk add --no-cache git ca-certificates tzdata gcc musl-dev \
     && adduser -D -g '' appuser
 WORKDIR /app
 # COPY . /app
@@ -15,9 +13,9 @@ RUN go mod download
 
 # Copy source code (use .dockerignore to exclude sensitive files)
 COPY . .
-# Build with security flags
-RUN CGO_ENABLED=0 GOOS=linux go build \
-    -ldflags='-w -s -extldflags "-static"' \
+# Build with CGO enabled for tree-sitter
+RUN CGO_ENABLED=1 GOOS=linux go build \
+    -ldflags='-w -s' \
     -a -installsuffix cgo \
     -o katanam8 .
 
