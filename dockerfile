@@ -2,7 +2,8 @@
 # FROM golang:1.24.0-alpine AS build-env
 FROM golang:1.23-alpine3.20 AS builder
 # RUN apk add --no-cache git gcc musl-dev
-RUN apk update && \ apk add --no-cache git ca-certificates tzdata \
+RUN apk update && \ 
+    apk add --no-cache git ca-certificates tzdata \
     && adduser -D -g '' appuser
 WORKDIR /app
 # COPY . /app
