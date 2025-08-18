@@ -25,7 +25,11 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 # Release
 FROM alpine:3.20
 
-RUN adduser -D -g '' -s /bin/sh appuser
+# Security updates and minimal runtime dependencies
+RUN apk --no-cache add ca-certificates tzdata \
+    && apk --no-cache upgrade \
+    && rm -rf /var/cache/apk/* \
+    && adduser -D -g '' -s /bin/sh appuser
 COPY --from=builder --chown=appuser:appuser /app/katanam8 /usr/local/bin/
 
 USER appuser
