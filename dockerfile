@@ -2,7 +2,7 @@
 # FROM golang:1.24.0-alpine AS build-env
 FROM golang:1.23-alpine3.20 AS builder
 # RUN apk add --no-cache git gcc musl-dev
-RUN apk add --no-cache git ca-certificates tzdata \
+RUN apk update & apk add --no-cache git ca-certificates tzdata \
     && adduser -D -g '' appuser
 WORKDIR /app
 # COPY . /app
@@ -18,7 +18,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags='-w -s -extldflags "-static"' \
     -a -installsuffix cgo \
-    -o asmm8 .
+    -o katanam8 .
 
 # Release
 # FROM alpine:3.22.1
@@ -26,7 +26,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 FROM alpine:3.20
 
 RUN adduser -D -g '' -s /bin/sh appuser
-COPY --from=build --chown=appuser:appuser /app/katanam8 /usr/local/bin/
+COPY --from=builder --chown=appuser:appuser /app/katanam8 /usr/local/bin/
 
 USER appuser
 # Health check
