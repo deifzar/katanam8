@@ -25,7 +25,7 @@ RUN CGO_ENABLED=1 GOOS=linux go build \
 FROM alpine:3.20
 
 # Security updates and minimal runtime dependencies
-RUN apk --no-cache add ca-certificates tzdata \
+RUN apk --no-cache add bind-tools chromium ca-certificates tzdata \
     && apk --no-cache upgrade \
     && rm -rf /var/cache/apk/* \
     && adduser -D -g '' -s /bin/sh appuser
@@ -36,7 +36,13 @@ USER appuser
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD katanam8 --help || exit 1
 
+# Metadata
+LABEL maintainer="i@deifzar.me" \
+    version="1.0" \
+    description="ASMM8 - Hardened Web Crawler Scanner (Runtime)" \
+    security.scan="required-non-root-privileges"
+
 # Expose port (document the port used)
-# EXPOSE 8000
+# EXPOSE 8001
 
 CMD ["katanam8","help"]
