@@ -3,6 +3,7 @@ package controller8
 import (
 	"bufio"
 	"database/sql"
+	"deifzar/katanam8/pkg/cleanup8"
 	"deifzar/katanam8/pkg/db8"
 	"deifzar/katanam8/pkg/log8"
 	"deifzar/katanam8/pkg/model8"
@@ -202,6 +203,12 @@ func (m *Controller8Katanamate) InitCrawlerOptions(e8 []model8.Endpoint8) (*type
 }
 
 func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
+	// Clean up old files in tmp directory (older than 24 hours)
+	cleanup := cleanup8.NewCleanup8()
+	if err := cleanup.CleanupDirectory("tmp", 24*time.Hour); err != nil {
+		log8.BaseLogger.Error().Err(err).Msg("Failed to cleanup tmp directory")
+		// Don't return error here as cleanup failure shouldn't prevent startup
+	}
 	// Check that RabbitMQ relevant Queue is available.
 	// If relevant queue does not exist, inform the user that there is one Naabum8 running at this moment and advise the user to wait for the latest results.
 	orchestrator8, err := orchestrator8.NewOrchestrator8()
@@ -267,6 +274,12 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 }
 
 func (m *Controller8Katanamate) KatanamateDomain(c *gin.Context) {
+	// Clean up old files in tmp directory (older than 24 hours)
+	cleanup := cleanup8.NewCleanup8()
+	if err := cleanup.CleanupDirectory("tmp", 24*time.Hour); err != nil {
+		log8.BaseLogger.Error().Err(err).Msg("Failed to cleanup tmp directory")
+		// Don't return error here as cleanup failure shouldn't prevent startup
+	}
 	DB := m.Db
 	var uri model8.Domain8Uri
 	if err := c.ShouldBindUri(&uri); err != nil {
@@ -303,6 +316,12 @@ func (m *Controller8Katanamate) KatanamateDomain(c *gin.Context) {
 }
 
 func (m *Controller8Katanamate) KatanamateHostname(c *gin.Context) {
+	// Clean up old files in tmp directory (older than 24 hours)
+	cleanup := cleanup8.NewCleanup8()
+	if err := cleanup.CleanupDirectory("tmp", 24*time.Hour); err != nil {
+		log8.BaseLogger.Error().Err(err).Msg("Failed to cleanup tmp directory")
+		// Don't return error here as cleanup failure shouldn't prevent startup
+	}
 	DB := m.Db
 	var uri model8.Hostname8Uri
 	if err := c.ShouldBindUri(&uri); err != nil {
@@ -339,6 +358,12 @@ func (m *Controller8Katanamate) KatanamateHostname(c *gin.Context) {
 }
 
 func (m *Controller8Katanamate) KatanamateEndpoint(c *gin.Context) {
+	// Clean up old files in tmp directory (older than 24 hours)
+	cleanup := cleanup8.NewCleanup8()
+	if err := cleanup.CleanupDirectory("tmp", 24*time.Hour); err != nil {
+		log8.BaseLogger.Error().Err(err).Msg("Failed to cleanup tmp directory")
+		// Don't return error here as cleanup failure shouldn't prevent startup
+	}
 	DB := m.Db
 	var uri model8.Endpoint8Uri
 	if err := c.ShouldBindUri(&uri); err != nil {
@@ -376,7 +401,6 @@ func (m *Controller8Katanamate) KatanamateEndpoint(c *gin.Context) {
 }
 
 func (m *Controller8Katanamate) RunKatanamate(fullScan bool, orch8 orchestrator8.Orchestrator8Interface, e8 []model8.Endpoint8, cwo *types.CrawlerOptions) {
-
 	defer cwo.Close()
 	controllerBurpmate := NewController8Burpmate(m.Config.GetString("KATANAM8.BurpAPILocation"), m.Config.GetString("KATANAM8.BurpProxyLocation"))
 	katanaM8Discord := model8.NewModel8Discord8(

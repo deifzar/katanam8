@@ -2,11 +2,14 @@ package api8
 
 import (
 	"database/sql"
+	"deifzar/katanam8/pkg/cleanup8"
 	"deifzar/katanam8/pkg/configparser"
 	"deifzar/katanam8/pkg/controller8"
 	"deifzar/katanam8/pkg/db8"
 	"deifzar/katanam8/pkg/log8"
 	"deifzar/katanam8/pkg/orchestrator8"
+	"os"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/spf13/viper"
@@ -19,6 +22,22 @@ type Api8 struct {
 }
 
 func (a *Api8) Init() error {
+	// Create log and tmp directories if they don't exist
+	if err := os.MkdirAll("log", 0755); err != nil {
+		log8.BaseLogger.Error().Err(err).Msg("Failed to create log directory")
+		return err
+	}
+	if err := os.MkdirAll("tmp", 0755); err != nil {
+		log8.BaseLogger.Error().Err(err).Msg("Failed to create tmp directory")
+		return err
+	}
+
+	// Clean up old files in tmp directory (older than 24 hours)
+	cleanup := cleanup8.NewCleanup8()
+	if err := cleanup.CleanupDirectory("tmp", 24*time.Hour); err != nil {
+		log8.BaseLogger.Error().Err(err).Msg("Failed to cleanup tmp directory")
+		// Don't return error here as cleanup failure shouldn't prevent startup
+	}
 	v, err := configparser.InitConfigParser()
 	if err != nil {
 		log8.BaseLogger.Debug().Msg(err.Error())
