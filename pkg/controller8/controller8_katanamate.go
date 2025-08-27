@@ -219,7 +219,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 	// If relevant queue does not exist, inform the user that there is one Naabum8 running at this moment and advise the user to wait for the latest results.
 	queue_consumer := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Queue")
 	qargs_consumer := m.Config.GetStringMap("ORCHESTRATORM8.katanam8.Queue-arguments")
-	exchange := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")[0]
+	publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
 	if m.Orch.ExistQueue(queue_consumer[1], qargs_consumer) {
 		DB := m.Db
 		endpoint8 := db8.NewDb8Endpoint8(DB)
@@ -228,7 +228,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 			// move on and call num8 scan
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed. Something wrong happened when fetching the endpoints.")
-			m.Orch.PublishToExchange(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+			m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
 			notification8.PoolHelper.PublishSysErrorNotification("KatanamateScan -  Something wrong happened when fetching the endpoints", "urgent", "katanam8")
 			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed. Something wrong happened when fetching the endpoints."})
 			return
@@ -236,7 +236,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		if len(e8) < 1 {
 			// move on and call num8 scan
 			log8.BaseLogger.Info().Msg("Katanam8 Scans API call success.")
-			m.Orch.PublishToExchange(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+			m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
 			c.JSON(http.StatusOK, gin.H{"msg": "Katanam8 Scans API call success. Check notifications for scan updates."})
 			return
 		}
@@ -245,7 +245,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 			// move on and call num8 scan
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed - Init crawler")
-			m.Orch.PublishToExchange(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+			m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
 			notification8.PoolHelper.PublishSysErrorNotification("KatanamateScan - Something wrong with: Init crawler", "urgent", "katanam8")
 			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed - Init crawler."})
 			return
@@ -254,7 +254,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		if err != nil {
 			// move on and call num8 scan
 			log8.BaseLogger.Fatal().Msg("HTTP 500 Response - Katanam8 scans failed - Error bringing up the RabbitMQ queues for the Katanam8 service.")
-			m.Orch.PublishToExchange(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+			m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
 			notification8.PoolHelper.PublishSysErrorNotification("KatanamateScan - Error bringing up the RabbitMQ queues", "urgent", "katanam8")
 			c.JSON(http.StatusInternalServerError, gin.H{"status": "error", "msg": "Katanam8 Scans failed. Error bringing up the RabbitMQ queues for the Katanam8 service."})
 			return
@@ -266,7 +266,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 	} else {
 		// move on and call num8 scan
 		log8.BaseLogger.Info().Msg("Katanam8 Scan API call forbidden")
-		m.Orch.PublishToExchange(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+		m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
 		notification8.PoolHelper.PublishSysErrorNotification("KatanamateScan - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues", "urgent", "katanam8")
 		c.JSON(http.StatusForbidden, gin.H{"status": "forbidden", "msg": "Katanam8 Scans failed - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues."})
 		return
@@ -498,7 +498,7 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 	discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":checkered_flag: Crawl scans have finished :muscle: :grin: :sweat_drops: ")
 	if fullScan {
 		// call num8 scan
-		exchange := m.Config.GetStringSlice("ORCHESTRATORM8.num8.Queue")[0]
-		m.Orch.PublishToExchange(exchange, "cptm8.num8.get.scan", nil, "katanam8")
+		publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.asmm8.Publisher")
+		m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
 	}
 }
