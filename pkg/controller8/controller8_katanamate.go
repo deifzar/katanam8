@@ -498,7 +498,7 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 	discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":checkered_flag: Crawl scans have finished :muscle: :grin: :sweat_drops: ")
 	if fullScan {
 		// call num8 scan
-		publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.asmm8.Publisher")
+		publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
 		m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
 	}
 }

@@ -39,7 +39,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
 # Metadata
 LABEL maintainer="i@deifzar.me" \
     version="1.0" \
-    description="ASMM8 - Hardened Web Crawler Scanner (Runtime)" \
+    description="KATANAM8 - Hardened Web Crawler Scanner (Runtime)" \
     security.scan="required-non-root-privileges"
 
 # Expose port (document the port used)
