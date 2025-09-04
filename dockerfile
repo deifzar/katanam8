@@ -13,7 +13,8 @@ RUN go mod download
 
 # Copy source code (use .dockerignore to exclude sensitive files)
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build \
+# Tree-sitter dependency
+RUN CGO_ENABLED=1 GOOS=linux go build \
     -ldflags='-w -s' \
     -a -installsuffix cgo \
     -o katanam8 .
