@@ -13,8 +13,7 @@ RUN go mod download
 
 # Copy source code (use .dockerignore to exclude sensitive files)
 COPY . .
-# Build with CGO enabled for tree-sitter
-RUN CGO_ENABLED=1 GOOS=linux go build \
+RUN CGO_ENABLED=0 GOOS=linux go build \
     -ldflags='-w -s' \
     -a -installsuffix cgo \
     -o katanam8 .
@@ -26,10 +25,18 @@ FROM alpine:3.20
 
 # Security updates and minimal runtime dependencies
 RUN apk --no-cache add bind-tools chromium ca-certificates tzdata \
+    libx11 libxrandr libxss libxcursor libxi libxcomposite libxdamage \
+    libxfixes libxrender libatk-1.0 libatk-bridge-2.0 libdrm libxkbcommon \
+    libgtk-3.0 libasound2 \
     && apk --no-cache upgrade \
     && rm -rf /var/cache/apk/* \
     && adduser -D -g '' -s /bin/sh appuser
 COPY --from=builder --chown=appuser:appuser /app/katanam8 /usr/local/bin/
+
+# Set environment variables for Chrome
+ENV CHROME_BIN=/usr/bin/chromium-browser \
+    CHROME_PATH=/usr/bin/chromium-browser 
+# CHROMIUM_FLAGS="--no-sandbox --headless --disable-gpu --disable-dev-shm-usage"
 
 USER appuser
 # Health check
