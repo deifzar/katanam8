@@ -24,7 +24,8 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
 FROM alpine:3.20
 
 # Security updates and minimal runtime dependencies
-RUN apk --no-cache add bind-tools chromium ca-certificates tzdata \
+RUN apk update \
+    apk --no-cache add bind-tools chromium ca-certificates tzdata \
     libx11 libxrandr libxss libxcursor libxi libxcomposite libxdamage \
     libxfixes libxrender libatk-1.0 libatk-bridge-2.0 libdrm libxkbcommon \
     libgtk-3.0 libasound2 \

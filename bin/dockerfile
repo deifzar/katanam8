@@ -1,6 +1,7 @@
 # FROM alpine:3.22.1
 FROM alpine:3.20
-RUN apk add --no-cache bind-tools ca-certificates chromium tzdata gettext \
+RUN apk update \
+    apk add --no-cache bind-tools ca-certificates chromium tzdata gettext \
     libx11 libxrandr libxss libxcursor libxi libxcomposite libxdamage \
     libxfixes libxrender libatk-1.0 libatk-bridge-2.0 libdrm libxkbcommon \
     libgtk-3.0 libasound2 \
