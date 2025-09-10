@@ -400,6 +400,61 @@ func (m *Controller8Katanamate) KatanamateEndpoint(c *gin.Context) {
 	log8.BaseLogger.Info().Msg("Katanam8 Scan Endpoint running.")
 }
 
+func (m *Controller8Katanamate) HealthCheck(c *gin.Context) {
+	c.JSON(http.StatusOK, gin.H{
+		"status":    "healthy",
+		"timestamp": time.Now().Format(time.RFC3339),
+		"service":   "katanam8",
+	})
+}
+
+func (m *Controller8Katanamate) ReadinessCheck(c *gin.Context) {
+	dbHealthy := true
+	rbHealthy := true
+	if err := m.Db.Ping(); err != nil {
+		log8.BaseLogger.Error().Err(err).Msg("Database ping failed during readiness check")
+		dbHealthy = false
+	}
+	dbStatus := "unhealthy"
+	if dbHealthy {
+		dbStatus = "healthy"
+	}
+
+	queue_consumer := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Queue")
+	qargs_consumer := m.Config.GetStringMap("ORCHESTRATORM8.katanam8.Queue-arguments")
+
+	if !m.Orch.ExistQueue(queue_consumer[1], qargs_consumer) || !m.Orch.ExistConsumersForQueue(queue_consumer[1]) {
+		rbHealthy = false
+	}
+
+	rbStatus := "unhealthy"
+	if rbHealthy {
+		rbStatus = "healthy"
+	}
+
+	if dbHealthy && rbHealthy {
+		c.JSON(http.StatusOK, gin.H{
+			"status":    "ready",
+			"timestamp": time.Now().Format(time.RFC3339),
+			"service":   "katanam8",
+			"checks": gin.H{
+				"database": dbStatus,
+				"rabbitmq": rbStatus,
+			},
+		})
+	} else {
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"status":    "not ready",
+			"timestamp": time.Now().Format(time.RFC3339),
+			"service":   "katanam8",
+			"checks": gin.H{
+				"database": dbStatus,
+				"rabbitmq": rbStatus,
+			},
+		})
+	}
+}
+
 func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoint8, cwo *types.CrawlerOptions) {
 	defer cwo.Close()
 	controllerBurpmate := NewController8Burpmate(m.Config.GetString("KATANAM8.BurpAPILocation"), m.Config.GetString("KATANAM8.BurpProxyLocation"))

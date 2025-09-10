@@ -88,12 +88,17 @@ func (a *Api8) Init() error {
 func (a *Api8) Routes() {
 	r := gin.Default()
 	// scan
-	contrNumate := controller8.NewController8Katanamate(a.DB, a.Cnfg)
+	contrKatanam8 := controller8.NewController8Katanamate(a.DB, a.Cnfg)
 	r.MaxMultipartMemory = 8 << 20 //8 MiB
-	r.GET("/scan", contrNumate.KatanamateScan)
-	r.GET("/domain/:id/crawl", contrNumate.KatanamateDomain)
-	r.GET("/hostname/:id/crawl", contrNumate.KatanamateHostname)
-	r.GET("/endpoint/:id/crawl", contrNumate.KatanamateEndpoint)
+	r.GET("/scan", contrKatanam8.KatanamateScan)
+	r.GET("/domain/:id/crawl", contrKatanam8.KatanamateDomain)
+	r.GET("/hostname/:id/crawl", contrKatanam8.KatanamateHostname)
+	r.GET("/endpoint/:id/crawl", contrKatanam8.KatanamateEndpoint)
+
+	// Health live probes
+	r.GET("/health", contrKatanam8.HealthCheck)
+	r.GET("/ready", contrKatanam8.ReadinessCheck)
+
 	a.Router = r
 }
 

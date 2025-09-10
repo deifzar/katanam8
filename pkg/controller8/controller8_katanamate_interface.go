@@ -13,6 +13,8 @@ type Controller8KatanamateInterface interface {
 	KatanamateDomain(*gin.Context)
 	KatanamateHostname(*gin.Context)
 	KatanamateEndpoint(*gin.Context)
+	HealthCheck(c *gin.Context)
+	ReadinessCheck(c *gin.Context)
 	RunKatanamate(bool, []model8.Endpoint8, *types.CrawlerOptions)
 	// RabbitMQBringConsumerBackAndPublishMessage() error
 	// RabbitMQBringConsumerBack() error
