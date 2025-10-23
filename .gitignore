@@ -2,7 +2,7 @@
 /katanam8
 
 # configuration files
-/configuration.yaml
+configs/*
 
 /help.txt
 
