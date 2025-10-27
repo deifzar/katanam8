@@ -23,6 +23,6 @@ import (
 
 func main() {
 	syscall.Umask(0027) // Files: 640, Dirs: 750
-	log8.GetLogger("log/katanam8.log")
+	log8.GetLogger("katanam8.log")
 	cmd.Execute()
 }
