@@ -122,12 +122,6 @@ KATANAM8: # Katana scan settings and Burp API location
   # Debug:
   # TlsImpersonate:
   DisableRedirects: false
-Discord: # Discord webhook and bot details
-  webhookURL: "https://discord.com/api/webhooks/...."
-  webhookID: "111111111111111111"
-  webhookName: "name"
-  webhookToken: "token"
-  botToken: "bottoken"
 Database: # PostgreSQL connection details
   location: "hostname"
   port: 5432

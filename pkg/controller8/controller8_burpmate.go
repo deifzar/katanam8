@@ -33,7 +33,7 @@ func (m *Controller8Burpmate) GetSitemapByURLPrefix(urlPrefix string) (*model8.S
 	_, err := url.Parse(m.BurpAPILocation)
 	if err != nil {
 		log8.BaseLogger.Debug().Msg(err.Error())
-		log8.BaseLogger.Error().Msg("Error parsing the URL where Burpmate is located.")
+		log8.BaseLogger.Error().Msg("error parsing the URL where Burpmate is located.")
 		return s8, err
 	}
 
@@ -42,7 +42,7 @@ func (m *Controller8Burpmate) GetSitemapByURLPrefix(urlPrefix string) (*model8.S
 	response, err := myClient.Get(m.BurpAPILocation + "/burp/target/sitemap?urlPrefix=" + urlPrefix)
 	if err != nil {
 		log8.BaseLogger.Debug().Msg(err.Error())
-		log8.BaseLogger.Error().Msgf("Error in GET request aiming to extract sitemap for %s.", urlPrefix)
+		log8.BaseLogger.Error().Msgf("get request to Burp return error when trying to extract sitemap for %s.", urlPrefix)
 		return s8, err
 	}
 	defer response.Body.Close()
@@ -51,7 +51,7 @@ func (m *Controller8Burpmate) GetSitemapByURLPrefix(urlPrefix string) (*model8.S
 	query, err := gojq.Parse("if (.messages[0].port == 443) then .messages | map(select((.statusCode >= 200 and .statusCode < 300) or .statusCode == 405 or .statusCode == 415) | {endpoint:.url | sub(\"(?<x>^[^/]+[^:]+):\\\\443(?<y>.*)\"; \"\\(.x)\\(.y)\"; \"\"), method:.method, parameters: [.parameters[] | select(.type == \"PARAM_URL\" or .type == \"PARAM_BODY\") | .name] | sort}) | {sitemap:.} else .messages | map(select((.statusCode >= 200 and .statusCode < 300) or .statusCode == 405 or .statusCode == 415) | {endpoint:.url, method:.method, parameters: [.parameters[] | select(.type == \"PARAM_URL\" or .type == \"PARAM_BODY\") | .name] | sort}) | {sitemap:.} end")
 	if err != nil {
 		log8.BaseLogger.Debug().Msg(err.Error())
-		log8.BaseLogger.Error().Msg("Something wrong with the 'jq' filter.")
+		log8.BaseLogger.Error().Msg("something wrong with the 'jq' filter.")
 		return s8, err
 	}
 
@@ -59,19 +59,19 @@ func (m *Controller8Burpmate) GetSitemapByURLPrefix(urlPrefix string) (*model8.S
 	err = json.NewDecoder(response.Body).Decode(&respJSON)
 	if err != nil {
 		log8.BaseLogger.Debug().Msg(err.Error())
-		log8.BaseLogger.Error().Msgf("Error decoding JSON sitemap for %s.", urlPrefix)
+		log8.BaseLogger.Error().Msgf("error decoding JSON sitemap for %s.", urlPrefix)
 		return s8, err
 	}
 
 	JSONOutput, err := utils.RunGoJQQuery(respJSON, query)
 	if err != nil {
-		log8.BaseLogger.Error().Msgf("Error running 'jq' filter in `GetSitemapByURLPrefix`")
+		log8.BaseLogger.Error().Msgf("error running 'jq' filter in `GetSitemapByURLPrefix`")
 		return nil, nil
 	}
 	b, err := json.Marshal(JSONOutput)
 	if err != nil {
 		log8.BaseLogger.Debug().Stack().Msg(err.Error())
-		log8.BaseLogger.Warn().Msgf("Error with Marshal function. Origing: the Burp sitemap JSON object after applying 'jq' filter response for the URL: %s", urlPrefix)
+		log8.BaseLogger.Warn().Msgf("error with Marshal function. Origing: the Burp sitemap JSON object after applying 'jq' filter response for the URL: %s", urlPrefix)
 		return nil, err
 
 	}

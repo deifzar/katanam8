@@ -18,8 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/bwmarrin/discordgo"
-
 	"github.com/gin-gonic/gin"
 	"github.com/projectdiscovery/katana/pkg/engine/hybrid"
 	"github.com/projectdiscovery/katana/pkg/output"
@@ -311,7 +309,7 @@ func (m *Controller8Katanamate) KatanamateDomain(c *gin.Context) {
 		return
 	}
 	go m.RunKatanamate(false, e8, crawlerOptions)
-	c.JSON(http.StatusOK, gin.H{"msg": "OK! Katanam8 Scan Domain are about to commence. Check Discord for the scans updates."})
+	c.JSON(http.StatusOK, gin.H{"msg": "OK! Katanam8 Scan Domain are about to commence."})
 	log8.BaseLogger.Info().Msg("Katana Scan Domain running.")
 }
 
@@ -353,7 +351,7 @@ func (m *Controller8Katanamate) KatanamateHostname(c *gin.Context) {
 		return
 	}
 	go m.RunKatanamate(false, e8, crawlerOptions)
-	c.JSON(http.StatusOK, gin.H{"msg": "OK! Katanam8 Scan Hostname are about to commence. Check Discord for the scans updates."})
+	c.JSON(http.StatusOK, gin.H{"msg": "OK! Katanam8 Scan Hostname are about to commence."})
 	log8.BaseLogger.Info().Msg("Katana Scan Hostname running.")
 }
 
@@ -396,7 +394,7 @@ func (m *Controller8Katanamate) KatanamateEndpoint(c *gin.Context) {
 		return
 	}
 	go m.RunKatanamate(false, []model8.Endpoint8{e8}, crawlerOptions)
-	c.JSON(http.StatusOK, gin.H{"msg": "OK! The crawling scans are about to commence. Check Discord for the scans updates."})
+	c.JSON(http.StatusOK, gin.H{"msg": "OK! The crawling scans are about to commence."})
 	log8.BaseLogger.Info().Msg("Katanam8 Scan Endpoint running.")
 }
 
@@ -458,35 +456,13 @@ func (m *Controller8Katanamate) ReadinessCheck(c *gin.Context) {
 func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoint8, cwo *types.CrawlerOptions) {
 	defer cwo.Close()
 	controllerBurpmate := NewController8Burpmate(m.Config.GetString("KATANAM8.BurpAPILocation"), m.Config.GetString("KATANAM8.BurpProxyLocation"))
-	katanaM8Discord := model8.NewModel8Discord8(
-		m.Config.GetString("Discord.webhookURL"),
-		m.Config.GetString("Discord.webhookID"),
-		m.Config.GetString("Discord.webhookName"),
-		m.Config.GetString("Discord.webhookToken"),
-		m.Config.GetString("Discord.botToken"))
-	err := katanaM8Discord.InitialiseChannelID()
-	if err != nil {
-		log8.BaseLogger.Debug().Msg(err.Error())
-		log8.BaseLogger.Error().Msg("Error - Something has happened with the discord Webhook Bot")
-		return
-	}
-
-	discordBot, err := discordgo.New("Bot " + katanaM8Discord.GetBotToken())
-	if err != nil {
-		log8.BaseLogger.Debug().Msg(err.Error())
-		log8.BaseLogger.Error().Msg("Error - Something has happened with the discord Bot")
-		return
-	}
 
 	crawler, err := hybrid.New(cwo)
 	if err != nil {
-		discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":exclamation: Crawler could not start. :thinking: ")
-		discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), err.Error())
 		log8.BaseLogger.Debug().Msg(err.Error())
 		return
 	}
-
-	discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":desktop: Crawl scans are about to kick off :ninja:")
+	log8.BaseLogger.Info().Msg("Katanam8 scans are about to kick off")
 
 	var wg sync.WaitGroup
 	every3 := 0
@@ -503,19 +479,16 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 		every3++
 		go func(u int) {
 			defer wg.Done()
-			discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":woman_running: :dash: :woman_cartwheeling: Launching a crawl scan for "+e8[u].Endpoint+" :face_with_monocle: :")
+			log8.BaseLogger.Info().Msgf("launching a crawl scan for %s", e8[u].Endpoint)
 			err = crawler.Crawl(e8[u].Endpoint)
 			if err != nil {
+				log8.BaseLogger.Info().Msgf("Crawl scan finished for '%s' with some errors", e8[u].Endpoint)
 				log8.BaseLogger.Debug().Msg(err.Error())
-				// Here the deadline error with trigger
-				discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":exclamation: Crawl scan finished for `"+e8[u].Endpoint+"` with some errors. :thinking: ")
-				discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), err.Error())
 			} else {
 				sitemapBurp, err := controllerBurpmate.GetSitemapByURLPrefix(e8[u].Endpoint)
 				if err != nil {
 					log8.BaseLogger.Debug().Msg(err.Error())
-					discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":exclamation: Error comparing with the latest Burp sitemap for `"+e8[u].Endpoint+" `:thinking:")
-					discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), err.Error())
+					log8.BaseLogger.Info().Msgf("crawling scan has concluded for '%s' but with some errors", e8[u].Endpoint)
 				} else {
 					// Merging Katana sitemap with Burp sitemap and return an unique Katana results8 slice.
 					katanaSitemap := m.OutputResult[e8[u].Endpoint].Sitemap
@@ -525,14 +498,13 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 					m.OutputResult[e8[u].Endpoint].Sitemap = res8
 					// Request Burp HTTP Proxy
 					if len(m.OutputResult[e8[u].Endpoint].Sitemap) > 0 {
-						discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":hugging: I found new endpoints for "+e8[u].Endpoint+". Let's update our sitemap records. :woman_technologist:")
+						log8.BaseLogger.Info().Msgf("new endpoints found for '%s'. Let's update sitemap records in Burp ...", e8[u].Endpoint)
 						controllerBurpmate.SendSitemap(m.OutputResult[e8[u].Endpoint])
 					} else {
-						discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":exclamation: I did not find new endpoints for "+e8[u].Endpoint+" :face_with_monocle: :")
+						log8.BaseLogger.Info().Msgf("no new endpoints found for '%s'", e8[u].Endpoint)
 					}
-					discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), " :white_check_mark:  Crawl scan has finished for "+e8[u].Endpoint+" :grin: :woman_technologist:")
+					log8.BaseLogger.Info().Msgf("crawling scans has successfully concluded for '%s'", e8[u].Endpoint)
 				}
-
 			}
 		}(k)
 		if continueGoRoutineGroup {
@@ -550,7 +522,7 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 	if !continueGoRoutineGroup {
 		wg.Wait()
 	}
-	discordBot.ChannelMessageSend(katanaM8Discord.GetChannelID(), ":checkered_flag: Crawl scans have finished :muscle: :grin: :sweat_drops: ")
+	log8.BaseLogger.Info().Msgf("Katanam8 scans have concluded")
 	if fullScan {
 		// call num8 scan
 		publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
