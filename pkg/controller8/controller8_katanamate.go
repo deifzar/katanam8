@@ -226,8 +226,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 			// move on and call num8 scan
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed. Something wrong happened when fetching the endpoints.")
-			m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
-			notification8.PoolHelper.PublishSysErrorNotification("KatanamateScan -  Something wrong happened when fetching the endpoints", "urgent", "katanam8")
+			m.handleNotificationErrorOnFullscan("KatanamateScan -  Something wrong happened when fetching the endpoints", "urgent")
 			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed. Something wrong happened when fetching the endpoints."})
 			return
 		}
@@ -242,9 +241,8 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		if err != nil {
 			// move on and call num8 scan
 			log8.BaseLogger.Debug().Msg(err.Error())
-			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed - Init crawler")
-			m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
-			notification8.PoolHelper.PublishSysErrorNotification("KatanamateScan - Something wrong with: Init crawler", "urgent", "katanam8")
+			log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan failed - Init crawler")
+			m.handleNotificationErrorOnFullscan("KatanamateScan - Something wrong with: Init crawler", "urgent")
 			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed - Init crawler."})
 			return
 		}
@@ -252,8 +250,7 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		if err != nil {
 			// move on and call num8 scan
 			log8.BaseLogger.Fatal().Msg("HTTP 500 Response - Katanam8 scans failed - Error bringing up the RabbitMQ queues for the Katanam8 service.")
-			m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
-			notification8.PoolHelper.PublishSysErrorNotification("KatanamateScan - Error bringing up the RabbitMQ queues", "urgent", "katanam8")
+			m.handleNotificationErrorOnFullscan("KatanamateScan - Error bringing up the RabbitMQ queues", "urgent")
 			c.JSON(http.StatusInternalServerError, gin.H{"status": "error", "msg": "Katanam8 Scans failed. Error bringing up the RabbitMQ queues for the Katanam8 service."})
 			return
 		}
@@ -263,9 +260,8 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		go m.RunKatanamate(true, e8, crawlerOptions)
 	} else {
 		// move on and call num8 scan
-		log8.BaseLogger.Info().Msg("Katanam8 Scan API call forbidden")
-		m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
-		notification8.PoolHelper.PublishSysErrorNotification("KatanamateScan - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues", "urgent", "katanam8")
+		log8.BaseLogger.Error().Msg("Katanam8 Scan API call forbidden")
+		m.handleNotificationErrorOnFullscan("KatanamateScan - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues", "urgent")
 		c.JSON(http.StatusForbidden, gin.H{"status": "forbidden", "msg": "Katanam8 Scans failed - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues."})
 		return
 	}
@@ -398,6 +394,14 @@ func (m *Controller8Katanamate) KatanamateEndpoint(c *gin.Context) {
 	log8.BaseLogger.Info().Msg("Katanam8 Scan Endpoint running.")
 }
 
+// handleNotificationErrorOnFullscan handles errors when fullscan is true by publishing to RabbitMQ and sending error notifications
+func (m *Controller8Katanamate) handleNotificationErrorOnFullscan(message string, urgency string) {
+	publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
+	m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
+	notification8.PoolHelper.PublishSysErrorNotification(message, urgency, "katanam8")
+	log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8)")
+}
+
 func (m *Controller8Katanamate) HealthCheck(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status":    "healthy",
@@ -459,7 +463,9 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 
 	crawler, err := hybrid.New(cwo)
 	if err != nil {
-		log8.BaseLogger.Debug().Msg(err.Error())
+		log8.BaseLogger.Debug().Stack().Msg(err.Error())
+		log8.BaseLogger.Error().Msg("Katanam8 crawler initilisation error")
+		m.handleNotificationErrorOnFullscan("runKatanamate - crawler initilisation error", "normal")
 		return
 	}
 	log8.BaseLogger.Info().Msg("Katanam8 scans are about to kick off")
@@ -482,15 +488,17 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 			log8.BaseLogger.Info().Msgf("launching a crawl scan for %s", e8[u].Endpoint)
 			err = crawler.Crawl(e8[u].Endpoint)
 			if err != nil {
-				log8.BaseLogger.Info().Msgf("Crawl scan finished for '%s' with some errors", e8[u].Endpoint)
 				log8.BaseLogger.Debug().Msg(err.Error())
+				log8.BaseLogger.Warn().Msgf("crawling '%s' has stopped due to some errors", e8[u].Endpoint)
+				notification8.PoolHelper.PublishSysWarningNotification(fmt.Sprintf("runKatanamate - crawling '%s' has stopped due to some errors", e8[u].Endpoint), "normal", "katanam8")
 			} else {
+				log8.BaseLogger.Info().Msgf("crawling '%s' has successfully concluded", e8[u].Endpoint)
 				sitemapBurp, err := controllerBurpmate.GetSitemapByURLPrefix(e8[u].Endpoint)
 				if err != nil {
 					log8.BaseLogger.Debug().Msg(err.Error())
-					log8.BaseLogger.Info().Msgf("crawling scan has concluded for '%s' but with some errors", e8[u].Endpoint)
+					log8.BaseLogger.Warn().Msgf("extracting old sitemap for '%s' triggered errors due to Burpmate API connection failures", e8[u].Endpoint)
 				} else {
-					// Merging Katana sitemap with Burp sitemap and return an unique Katana results8 slice.
+					// Merging Katana sitemap with Burpmate sitemap to return an unique Katana results8 slice.
 					katanaSitemap := m.OutputResult[e8[u].Endpoint].Sitemap
 					burpSitemap := sitemapBurp.Sitemap
 					res8 := utils.Difference(katanaSitemap, burpSitemap)
@@ -503,7 +511,7 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 					} else {
 						log8.BaseLogger.Info().Msgf("no new endpoints found for '%s'", e8[u].Endpoint)
 					}
-					log8.BaseLogger.Info().Msgf("crawling scans has successfully concluded for '%s'", e8[u].Endpoint)
+					log8.BaseLogger.Info().Msgf("sitemap for '%s' has been updated successfully", e8[u].Endpoint)
 				}
 			}
 		}(k)
@@ -522,10 +530,10 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 	if !continueGoRoutineGroup {
 		wg.Wait()
 	}
-	log8.BaseLogger.Info().Msgf("Katanam8 scans have concluded")
+	log8.BaseLogger.Info().Msgf("Katanam8 scans have concluded successfully")
 	if fullScan {
-		// call num8 scan
 		publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
 		m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
+		log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8)")
 	}
 }

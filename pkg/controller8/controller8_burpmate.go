@@ -33,7 +33,7 @@ func (m *Controller8Burpmate) GetSitemapByURLPrefix(urlPrefix string) (*model8.S
 	_, err := url.Parse(m.BurpAPILocation)
 	if err != nil {
 		log8.BaseLogger.Debug().Msg(err.Error())
-		log8.BaseLogger.Error().Msg("error parsing the URL where Burpmate is located.")
+		log8.BaseLogger.Error().Msg("error parsing the URL for Burpmate.")
 		return s8, err
 	}
 
