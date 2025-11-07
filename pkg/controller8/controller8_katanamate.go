@@ -494,6 +494,7 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 		scanFailed = true
 		log8.BaseLogger.Debug().Stack().Msg(err.Error())
 		log8.BaseLogger.Error().Msg("Katanam8 scans initilisation error")
+		m.handleNotificationErrorOnFullscan(fullScan, "RunKatanamate - initialising crawler has failed", "urgent")
 		return
 	}
 	log8.BaseLogger.Info().Msg("Katanam8 scans are about to kick off")
@@ -562,6 +563,7 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 	if errorCount > 0 && errorCount == nURLs {
 		scanFailed = true
 		log8.BaseLogger.Error().Msgf("Katanam8 scans have concluded with errors")
+		m.handleNotificationErrorOnFullscan(fullScan, "RunKatanamate - Katanam8 scans have concluded with errors", "urgent")
 		return
 	}
 	// Scans have finished.
