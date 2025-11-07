@@ -467,11 +467,7 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 			var payload any = nil
 			// call naabum8 scan
 			if scanFailed {
-				payload = map[string]interface{}{
-					"status":  "error",
-					"message": "KatanaM8 scan is showing errors. Please, check!",
-				}
-				m.handleNotificationErrorOnFullscan(fullScan, "runKatanamate - crawler initilisation errors", "urgent")
+				/* DO NOTHING */
 			} else if !scanCompleted {
 				payload = map[string]interface{}{
 					"status":  "incomplete",
