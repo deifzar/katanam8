@@ -467,7 +467,7 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 			var payload any = nil
 			// call naabum8 scan
 			if scanFailed {
-				/* DO NOTHING */
+				/* DO NOTHING - Message already published */
 			} else if !scanCompleted {
 				payload = map[string]interface{}{
 					"status":  "incomplete",
