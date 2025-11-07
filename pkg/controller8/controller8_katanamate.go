@@ -460,13 +460,44 @@ func (m *Controller8Katanamate) ReadinessCheck(c *gin.Context) {
 }
 
 func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoint8, cwo *types.CrawlerOptions) {
+	var scanCompleted bool = false
+	var scanFailed bool = false
+	if fullScan {
+		defer func() {
+			var payload any = nil
+			// call naabum8 scan
+			if scanFailed {
+				payload = map[string]interface{}{
+					"status":  "error",
+					"message": "KatanaM8 scan is showing errors. Please, check!",
+				}
+				m.handleNotificationErrorOnFullscan(fullScan, "runKatanamate - crawler initilisation errors", "urgent")
+			} else if !scanCompleted {
+				payload = map[string]interface{}{
+					"status":  "incomplete",
+					"message": "KatanaM8 scan did not complete. Unexpected errors.",
+				}
+				publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
+				m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], payload, publishingdetails[2])
+				log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8)")
+			} else {
+				payload = map[string]interface{}{
+					"status":  "complete",
+					"message": "KatanaM8 scan run successfully!",
+				}
+				publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
+				m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], payload, publishingdetails[2])
+				log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8)")
+			}
+		}()
+	}
 	defer cwo.Close()
 	controllerBurpmate := NewController8Burpmate(m.Config.GetString("KATANAM8.BurpAPILocation"), m.Config.GetString("KATANAM8.BurpProxyLocation"))
 	crawler, err := hybrid.New(cwo)
 	if err != nil {
+		scanFailed = true
 		log8.BaseLogger.Debug().Stack().Msg(err.Error())
-		log8.BaseLogger.Error().Msg("Katanam8 crawler initilisation error")
-		m.handleNotificationErrorOnFullscan(fullScan, "runKatanamate - crawler initilisation error", "urgent")
+		log8.BaseLogger.Error().Msg("Katanam8 scans initilisation error")
 		return
 	}
 	log8.BaseLogger.Info().Msg("Katanam8 scans are about to kick off")
@@ -533,14 +564,11 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 		wg.Wait()
 	}
 	if errorCount > 0 && errorCount == nURLs {
-		log8.BaseLogger.Error().Msgf("Katanam8 scans have concluded with erros")
-		m.handleNotificationErrorOnFullscan(fullScan, "runKatanamate - crawler initilisation error", "urgent")
+		scanFailed = true
+		log8.BaseLogger.Error().Msgf("Katanam8 scans have concluded with errors")
 		return
 	}
+	// Scans have finished.
+	scanCompleted = true
 	log8.BaseLogger.Info().Msgf("Katanam8 scans have concluded successfully")
-	if fullScan {
-		publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
-		m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
-		log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8)")
-	}
 }
