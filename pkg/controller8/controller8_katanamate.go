@@ -464,26 +464,49 @@ func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoin
 	var scanFailed bool = false
 	if fullScan {
 		defer func() {
+			// Recover from panic if any
+			if r := recover(); r != nil {
+				log8.BaseLogger.Error().Msgf("PANIC recovered in KatanaM8 scans: %v", r)
+				scanCompleted = false
+				scanFailed = true
+			}
 			var payload any = nil
 			// call naabum8 scan
 			if scanFailed {
 				/* DO NOTHING - Message already published with handleNotificationErrorOnFullscan */
-			} else if !scanCompleted {
-				payload = map[string]interface{}{
-					"status":  "incomplete",
-					"message": "KatanaM8 scan did not complete. Unexpected errors.",
-				}
-				publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
-				m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], payload, publishingdetails[2])
-				log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8)")
 			} else {
-				payload = map[string]interface{}{
-					"status":  "complete",
-					"message": "KatanaM8 scan run successfully!",
+				if !scanCompleted {
+					payload = map[string]interface{}{
+						"status":  "incomplete",
+						"message": "KatanaM8 scan did not complete. Unexpected errors.",
+					}
+				} else {
+					payload = map[string]interface{}{
+						"status":  "complete",
+						"message": "KatanaM8 scan run successfully!",
+					}
 				}
 				publishingdetails := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Publisher")
-				m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], payload, publishingdetails[2])
-				log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8)")
+				err := m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], payload, publishingdetails[2])
+				if err != nil {
+					log8.BaseLogger.Error().Msgf("Failed to publish to exchange: %v", err)
+					// Retry once after brief delay
+					time.Sleep(5 * time.Second)
+					retryErr := m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], payload, publishingdetails[2])
+					if retryErr != nil {
+						log8.BaseLogger.Error().Msgf("Retry failed: %v", retryErr)
+						// Last resort: urgent notification
+						notification8.PoolHelper.PublishSysErrorNotification(
+							"CRITICAL: Failed to notify Num8 after KatanaM8 scan",
+							"urgent",
+							"katanam8",
+						)
+					} else {
+						log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8) - retry succeeded")
+					}
+				} else {
+					log8.BaseLogger.Info().Msg("Published message to RabbitMQ for next service (num8)")
+				}
 			}
 		}()
 	}
