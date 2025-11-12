@@ -14,6 +14,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -213,6 +214,15 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 		log8.BaseLogger.Error().Err(err).Msg("Failed to cleanup tmp directory")
 		// Don't return error here as cleanup failure shouldn't prevent startup
 	}
+	// Extract delivery tag from request header (set by RabbitMQ handler)
+	deliveryTagStr := c.GetHeader("X-RabbitMQ-Delivery-Tag")
+	var deliveryTag uint64
+	if deliveryTagStr != "" {
+		if tag, err := strconv.ParseUint(deliveryTagStr, 10, 64); err == nil {
+			deliveryTag = tag
+			log8.BaseLogger.Debug().Msgf("Scan triggered via RabbitMQ (deliveryTag: %d)", deliveryTag)
+		}
+	}
 	// Check that RabbitMQ relevant Queue is available.
 	// If relevant queue does not exist, inform the user that there is one Naabum8 running at this moment and advise the user to wait for the latest results.
 	queue_consumer := m.Config.GetStringSlice("ORCHESTRATORM8.katanam8.Queue")
@@ -227,6 +237,11 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response -  Katanam8 Scan failed. Something wrong happened when fetching the endpoints.")
 			m.handleNotificationErrorOnFullscan(true, "KatanamateScan -  Something wrong happened when fetching the endpoints", "normal")
+			// ACK the message since we're not going to retry
+			if deliveryTag > 0 {
+				m.Orch.AckScanCompletion(deliveryTag, true) // Mark as "completed" even though it failed early
+				// OR use: m.Orch.NackScanMessage(deliveryTag, false) // Don't requeue - permanent failure
+			}
 			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed. Something wrong happened when fetching the endpoints."})
 			return
 		}
@@ -234,6 +249,11 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 			// move on and call num8 scan
 			log8.BaseLogger.Info().Msg("Katanam8 Scans API call success. No targets in scope.")
 			m.Orch.PublishToExchange(publishingdetails[0], publishingdetails[1], nil, publishingdetails[2])
+			// ACK the message since we're not going to retry
+			if deliveryTag > 0 {
+				m.Orch.AckScanCompletion(deliveryTag, true) // Mark as "completed" even though it failed early
+				// OR use: m.Orch.NackScanMessage(deliveryTag, false) // Don't requeue - permanent failure
+			}
 			c.JSON(http.StatusOK, gin.H{"msg": "Katanam8 Scans API call success. Check notifications for scan updates."})
 			return
 		}
@@ -243,6 +263,11 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 			log8.BaseLogger.Debug().Msg(err.Error())
 			log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan failed - Init crawler")
 			m.handleNotificationErrorOnFullscan(true, "KatanamateScan - Something wrong with: Init crawler", "normal")
+			// ACK the message since we're not going to retry
+			if deliveryTag > 0 {
+				m.Orch.AckScanCompletion(deliveryTag, true) // Mark as "completed" even though it failed early
+				// OR use: m.Orch.NackScanMessage(deliveryTag, false) // Don't requeue - permanent failure
+			}
 			c.JSON(http.StatusBadGateway, gin.H{"status": "error", "msg": "Katanam8 Scan failed - Init crawler."})
 			return
 		}
@@ -251,17 +276,26 @@ func (m *Controller8Katanamate) KatanamateScan(c *gin.Context) {
 			// move on and call num8 scan
 			log8.BaseLogger.Fatal().Msg("HTTP 500 Response - Katanam8 scans failed - Error bringing up the RabbitMQ queues for the Katanam8 service.")
 			m.handleNotificationErrorOnFullscan(true, "KatanamateScan - Error bringing up the RabbitMQ queues", "normal")
+			// ACK the message since we're not going to retry
+			if deliveryTag > 0 {
+				m.Orch.AckScanCompletion(deliveryTag, true) // Mark as "completed" even though it failed early
+				// OR use: m.Orch.NackScanMessage(deliveryTag, false) // Don't requeue - permanent failure
+			}
 			c.JSON(http.StatusInternalServerError, gin.H{"status": "error", "msg": "Katanam8 Scans failed. Error bringing up the RabbitMQ queues for the Katanam8 service."})
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"msg": "Katanam8 Scans API call success. Check notifications for scan updates."})
 		log8.BaseLogger.Info().Msg("Katanam8 Scans API call success.")
 		// run scan
-		go m.RunKatanamate(true, e8, crawlerOptions)
+		go m.RunKatanamate(true, e8, crawlerOptions, deliveryTag)
 	} else {
 		// move on and call num8 scan
 		log8.BaseLogger.Error().Msg("Katanam8 Scan API call forbidden")
 		m.handleNotificationErrorOnFullscan(true, "KatanamateScan - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues", "normal")
+		// If this was a RabbitMQ-triggered scan, NACK it since we can't process
+		if deliveryTag > 0 {
+			m.Orch.NackScanMessage(deliveryTag, false) // Don't requeue - permanent config issue
+		}
 		c.JSON(http.StatusForbidden, gin.H{"status": "forbidden", "msg": "Katanam8 Scans failed - Launching Katanam8 Scan is not possible at this moment due to non-existent RabbitMQ queues."})
 		return
 	}
@@ -304,7 +338,7 @@ func (m *Controller8Katanamate) KatanamateDomain(c *gin.Context) {
 		log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan Domain failed - Init crawler")
 		return
 	}
-	go m.RunKatanamate(false, e8, crawlerOptions)
+	go m.RunKatanamate(false, e8, crawlerOptions, 0)
 	c.JSON(http.StatusOK, gin.H{"msg": "OK! Katanam8 Scan Domain are about to commence."})
 	log8.BaseLogger.Info().Msg("Katana Scan Domain running.")
 }
@@ -346,7 +380,7 @@ func (m *Controller8Katanamate) KatanamateHostname(c *gin.Context) {
 		log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan hostname failed - Init crawler")
 		return
 	}
-	go m.RunKatanamate(false, e8, crawlerOptions)
+	go m.RunKatanamate(false, e8, crawlerOptions, 0)
 	c.JSON(http.StatusOK, gin.H{"msg": "OK! Katanam8 Scan Hostname are about to commence."})
 	log8.BaseLogger.Info().Msg("Katana Scan Hostname running.")
 }
@@ -389,7 +423,7 @@ func (m *Controller8Katanamate) KatanamateEndpoint(c *gin.Context) {
 		log8.BaseLogger.Error().Msg("HTTP 500 Response - Katanam8 Scan Endpoint failed - Init crawler.")
 		return
 	}
-	go m.RunKatanamate(false, []model8.Endpoint8{e8}, crawlerOptions)
+	go m.RunKatanamate(false, []model8.Endpoint8{e8}, crawlerOptions, 0)
 	c.JSON(http.StatusOK, gin.H{"msg": "OK! The crawling scans are about to commence."})
 	log8.BaseLogger.Info().Msg("Katanam8 Scan Endpoint running.")
 }
@@ -459,7 +493,7 @@ func (m *Controller8Katanamate) ReadinessCheck(c *gin.Context) {
 	}
 }
 
-func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoint8, cwo *types.CrawlerOptions) {
+func (m *Controller8Katanamate) RunKatanamate(fullScan bool, e8 []model8.Endpoint8, cwo *types.CrawlerOptions, deliveryTag uint64) {
 	var scanCompleted bool = false
 	var scanFailed bool = false
 	if fullScan {

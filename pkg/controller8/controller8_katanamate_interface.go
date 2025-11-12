@@ -15,7 +15,7 @@ type Controller8KatanamateInterface interface {
 	KatanamateEndpoint(*gin.Context)
 	HealthCheck(c *gin.Context)
 	ReadinessCheck(c *gin.Context)
-	RunKatanamate(bool, []model8.Endpoint8, *types.CrawlerOptions)
+	RunKatanamate(bool, []model8.Endpoint8, *types.CrawlerOptions, uint64)
 	handleNotificationErrorOnFullscan(fullscan bool, message string, urgency string)
 	// RabbitMQBringConsumerBackAndPublishMessage() error
 	// RabbitMQBringConsumerBack() error
