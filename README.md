@@ -444,7 +444,9 @@ Comprehensive documentation is available in the [docs/](docs/) directory:
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Detailed system architecture and component relationships |
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development setup, workflows, and coding standards |
 | [SECURITY.md](docs/SECURITY.md) | Security analysis and remediation steps |
+| [PERFORMANCE.md](docs/PERFORMANCE.md) | Performance optimization |
 | [TODO.md](docs/TODO.md) | Prioritized task list and production readiness roadmap |
+| [CODE_REVIEW.md](docs/CODE_REVIEW.md) | Code review checklist |
 
 ---
 
