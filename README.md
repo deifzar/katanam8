@@ -445,7 +445,6 @@ Comprehensive documentation is available in the [docs/](docs/) directory:
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | Development setup, workflows, and coding standards |
 | [SECURITY.md](docs/SECURITY.md) | Security analysis and remediation steps |
 | [TODO.md](docs/TODO.md) | Prioritized task list and production readiness roadmap |
-| [CLAUDE.md](CLAUDE.md) | Project overview and development guidance |
 
 ---
 
